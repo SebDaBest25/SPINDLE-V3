@@ -1,0 +1,76 @@
+{
+  "name": "spindle",
+  "productName": "SPINDLE",
+  "version": "2.8.1",
+  "description": "SPINDLE - an unofficial mod launcher for Hollow Knight: Silksong. Made by Seb.",
+  "main": "main.js",
+  "author": "Seb",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.seb.spindle",
+    "productName": "SPINDLE",
+    "artifactName": "SPINDLE-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "preload-stream.js",
+      "auth.js",
+      "lib/**",
+      "src/**",
+      "!src/mock.js"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "SPINDLE",
+      "artifactName": "SPINDLE-Setup-${version}.exe"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.games",
+      "icon": "build/icon.png",
+      "artifactName": "SPINDLE-${version}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "artifactName": "SPINDLE-${version}-linux.${ext}"
+    },
+    "portable": {
+      "artifactName": "SPINDLE-Portable-${version}.exe"
+    }
+  },
+  "dependencies": {
+    "koffi": "^2.9.0"
+  }
+}

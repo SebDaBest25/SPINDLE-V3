@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="theme-color" content="#0b0809"/>
+<title>SPINDLE Controller</title>
+<link rel="apple-touch-icon" href="/icon-192.png"/>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<script src="/nacl.min.js"></script>
+<link rel="icon" href="/icon-192.png"/>
+<style>
+  :root { --bg:#0b0809; --bone:#efe6dc; --muted:#9a8c84; --dim:#6b5f59; --red:#c32a3a; --hot:#e0414f; --line:rgba(239,230,220,.14); --good:#8fbf8a; --warn:#d8a657; --size:1; --op:1; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  html, body { height:100%; overflow:hidden; background:radial-gradient(900px 500px at 50% 40%, #1d1215, var(--bg) 70%); color:var(--bone); font-family:system-ui,-apple-system,'Segoe UI',sans-serif; touch-action:none; overscroll-behavior:none; }
+  button { font:inherit; color:inherit; background:none; border:0; }
+
+  /* Rotate hint */
+  #rotate { position:fixed; inset:0; display:none; place-items:center; text-align:center; padding:30px; z-index:50; background:var(--bg); }
+  @media (orientation:portrait) { body.phone.playing #rotate { display:grid; } }
+  #rotate .phone { width:46px; height:80px; border:3px solid var(--bone); border-radius:10px; margin:0 auto 18px; animation:turn 1.8s ease-in-out infinite; }
+  @keyframes turn { 0%,30% { transform:rotate(0) } 60%,100% { transform:rotate(90deg) } }
+
+  /* Top bar */
+  .top { position:fixed; top:max(8px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); display:flex; gap:8px; align-items:center; z-index:5; }
+  .status { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--muted); padding:6px 12px; border-radius:99px; background:rgba(0,0,0,.35); border:1px solid var(--line); white-space:nowrap; }
+  .status i { width:8px; height:8px; border-radius:50%; background:var(--dim); }
+  .status.ok i { background:var(--good); box-shadow:0 0 8px var(--good); }
+  .status.warn i { background:var(--warn); }
+  .mini { height:calc(30px * var(--size)); padding:0 calc(11px * var(--size)); border-radius:9px; font-size:calc(12px * var(--size)); font-weight:600; background:rgba(239,230,220,.07); border:1px solid var(--line); opacity:var(--op); }
+  .mini.on, .btn.on { background:rgba(195,42,58,.55); border-color:var(--hot); }
+  .gear { width:30px; padding:0; display:grid; place-items:center; }
+
+  /* Pad layout */
+  .pad { position:fixed; inset:0; padding:max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); display:grid; grid-template-columns:1fr 1fr; }
+  body.lefty .pad { direction:rtl; } body.lefty .pad > * { direction:ltr; }
+  .side { position:relative; }
+
+  .shoulders { position:absolute; top:34px; display:flex; gap:10px; }
+  .left .shoulders { left:0; } .right .shoulders { right:0; }
+  .sh { width:calc(88px * var(--size)); height:calc(42px * var(--size)); border-radius:12px 12px 8px 8px; font-size:calc(12px * var(--size)); font-weight:700; letter-spacing:.04em; background:rgba(239,230,220,.06); border:1px solid var(--line); opacity:var(--op); }
+
+  /* Stick */
+  .stickzone { position:absolute; left:0; right:20%; bottom:0; top:30%; }
+  .stick { position:absolute; width:calc(150px * var(--size)); height:calc(150px * var(--size)); border-radius:50%; border:2px solid var(--line); background:radial-gradient(circle, rgba(239,230,220,.05), rgba(239,230,220,.02)); left:12%; bottom:8%; transform:translate(0,0); opacity:var(--op); pointer-events:none; }
+  .knob { position:absolute; left:50%; top:50%; width:44%; height:44%; margin:-22% 0 0 -22%; border-radius:50%; background:linear-gradient(160deg, #3a2a2e, #1c1416); border:2px solid rgba(239,230,220,.25); box-shadow:0 8px 20px rgba(0,0,0,.5); }
+  .stick .dir { position:absolute; width:0; height:0; border:7px solid transparent; opacity:.35; }
+  .stick .dir.n { left:50%; top:8px; margin-left:-7px; border-bottom-color:var(--bone); }
+  .stick .dir.s { left:50%; bottom:8px; margin-left:-7px; border-top-color:var(--bone); }
+  .stick .dir.w { top:50%; left:8px; margin-top:-7px; border-right-color:var(--bone); }
+  .stick .dir.e { top:50%; right:8px; margin-top:-7px; border-left-color:var(--bone); }
+  .stick .dir.lit { opacity:1; filter:drop-shadow(0 0 5px var(--hot)) drop-shadow(0 0 2px var(--hot)); }
+
+  /* Face buttons */
+  .face { position:absolute; right:6%; bottom:8%; width:calc(220px * var(--size)); height:calc(220px * var(--size)); }
+  .btn { position:absolute; width:36%; height:36%; border-radius:50%; display:grid; place-items:center; text-align:center; font-size:calc(12px * var(--size)); font-weight:700; line-height:1.15; background:linear-gradient(160deg, rgba(239,230,220,.09), rgba(239,230,220,.03)); border:2px solid var(--line); opacity:var(--op); transition:transform .05s; }
+  .btn small { display:block; font-size:calc(10px * var(--size)); font-weight:600; color:var(--muted); margin-top:2px; }
+  .btn.on { transform:scale(.94); }
+  .btn.n { left:32%; top:0; } .btn.s { left:32%; bottom:0; width:40%; height:40%; left:30%; } .btn.w { left:0; top:32%; } .btn.e { right:0; top:32%; }
+  .btn.s { background:linear-gradient(160deg, var(--hot), var(--red)); border-color:rgba(255,255,255,.25); }
+  .btn.s small { color:rgba(255,255,255,.8); }
+
+  .menu { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); display:flex; gap:8px; }
+  .left .menu { left:auto; right:8px; transform:none; } .right .menu { left:8px; transform:none; }
+
+  /* Tablets: bigger touch areas, shoulder buttons moved down where thumbs reach */
+  body.tablet .shoulders { top:auto; bottom:calc(300px * var(--size) + 50px); }
+  body.tablet .left .shoulders { left:4%; } body.tablet .right .shoulders { right:4%; }
+  body.tablet .stickzone { top:20%; right:10%; }
+  body.tablet .stick { left:10%; bottom:6%; }
+  body.tablet .face { right:5%; bottom:6%; }
+  body.tablet .top { gap:12px; }
+  body.tablet .menu { bottom:10px; }
+  @media (orientation:portrait) {
+    body.tablet .pad { grid-template-rows:1fr; align-items:end; }
+    body.tablet .side { height:60%; align-self:end; }
+    body.tablet .face, body.tablet .stick { bottom:90px; }
+    body.tablet .left .shoulders, body.tablet .right .shoulders { bottom:calc(300px * var(--size) + 110px); }
+  }
+
+  /* Mobile mode: the game picture behind the buttons */
+  #screen { position:fixed; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:0; display:none; }
+  body.mobile #screen { display:block; }
+  body.mobile .pad { z-index:1; }
+  body.mobile .btn, body.mobile .sh, body.mobile .mini, body.mobile .combo, body.mobile .stick { opacity:calc(var(--op) * .62); }
+  .live { display:none; color:#ff8f99; font-weight:700; } body.streaming .live { display:inline; }
+  #sound { position:fixed; top:56px; left:50%; transform:translateX(-50%); z-index:6; display:none; }
+
+  /* Sign-in + waiting screens */
+  .screen2 { position:fixed; inset:0; z-index:46; display:none; overflow-y:auto; padding:max(24px, env(safe-area-inset-top)) 24px 30px; background:radial-gradient(700px 400px at 50% 30%, #2a1418, var(--bg)); text-align:center; }
+  .screen2.show { display:block; }
+  .screen2 h1 { font-family:Georgia,serif; font-weight:400; font-size:34px; letter-spacing:.06em; margin-top:10px; }
+  .screen2 .lead { color:var(--muted); margin:6px auto 20px; max-width:420px; font-size:15px; line-height:1.5; }
+  .choice { display:block; width:100%; max-width:380px; margin:10px auto 0; padding:15px 18px; border-radius:14px; text-align:left; font-weight:700; font-size:16px; background:rgba(239,230,220,.06); border:1px solid var(--line); }
+  .choice small { display:block; font-weight:400; color:var(--muted); font-size:13px; margin-top:3px; }
+  .choice.red { background:linear-gradient(180deg, var(--hot), var(--red)); border-color:transparent; }
+  .choice.red small { color:rgba(255,255,255,.85); }
+  .codebox { font:700 34px/1 ui-monospace,Menlo,monospace; letter-spacing:.12em; margin:16px auto; padding:16px; border-radius:14px; border:1px dashed var(--hot); max-width:320px; }
+  .err { color:#ff8f99; min-height:22px; margin-top:12px; font-size:14px; }
+  .lock { display:inline-flex; gap:6px; align-items:center; color:var(--good); font-size:12px; margin-top:18px; }
+  .spin { width:28px; height:28px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--hot); animation:spin .9s linear infinite; margin:18px auto; }
+  @keyframes spin { to { transform:rotate(360deg) } }
+
+  /* ---------- Professional polish ---------- */
+  body { -webkit-font-smoothing:antialiased; }
+  .brandmark { width:40px; height:40px; display:block; margin:0 auto 6px; filter:drop-shadow(0 0 12px rgba(224,65,79,.45)); }
+  .panel2 { max-width:440px; margin:0 auto; padding:26px 22px 22px; border-radius:22px; background:rgba(20,15,17,.82); border:1px solid var(--line); box-shadow:0 30px 80px rgba(0,0,0,.45); text-align:center; }
+  .panel2 h1 { margin-top:0; font-size:30px; }
+  .choice { display:flex; align-items:center; gap:14px; }
+  .choice > svg:first-child { width:24px; height:24px; flex:none; opacity:.9; }
+  .choice .ct { flex:1; min-width:0; }
+  .choice .chev { width:18px; height:18px; opacity:.5; flex:none; }
+  .lock svg { flex:none; }
+  #start .panel2 { width:min(92vw, 440px); }
+  .gear svg, #sound svg { width:16px; height:16px; }
+  .gear { display:grid; place-items:center; }
+  .status { backdrop-filter:blur(8px); }
+  .btn, .sh, .mini, .combo { backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 6px 16px rgba(0,0,0,.35); }
+  .sheet { padding-top:0; }
+  .sheet-head { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; padding:max(14px, env(safe-area-inset-top)) 0 12px; background:#0d0a0b; border-bottom:1px solid var(--line); margin-bottom:6px; }
+  .sheet-head h2 { flex:1; font-size:22px; }
+  .sheet-head .done { padding:9px 18px; border-radius:10px; font-weight:700; background:linear-gradient(180deg, var(--hot), var(--red)); color:#fff; }
+  .sec { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--hot); font-weight:700; margin:18px 0 2px; }
+
+  .screen2.show { display:grid; place-items:center; }
+  @media (max-height:500px) {
+    .brandmark { display:none; }
+    .panel2 { padding:14px 18px 12px; }
+    .panel2 h1 { font-size:22px; }
+    .panel2 .lead { margin:2px auto 8px; font-size:13px; }
+    .choice { padding:10px 14px; margin-top:8px; font-size:15px; }
+    .lock { margin-top:10px; }
+  }
+
+  /* Combo buttons */
+  .combos { position:absolute; left:4%; bottom:calc(150px * var(--size)); display:flex; flex-direction:column; gap:10px; }
+  .combo { min-width:calc(96px * var(--size)); height:calc(40px * var(--size)); padding:0 12px; border-radius:99px; font-size:calc(12px * var(--size)); font-weight:700; background:rgba(224,65,79,.16); border:1px solid rgba(224,65,79,.5); opacity:var(--op); }
+  .combo.on { background:rgba(224,65,79,.55); }
+
+  /* Move-buttons mode */
+  body.editing [data-move] { outline:2px dashed var(--warn); outline-offset:3px; animation:wiggle .9s ease-in-out infinite; }
+  @keyframes wiggle { 0%,100% { rotate:-1.5deg } 50% { rotate:1.5deg } }
+  #editbar { position:fixed; top:max(8px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:30; display:none; gap:8px; align-items:center; background:#1c1517; border:1px solid var(--warn); border-radius:12px; padding:6px 6px 6px 14px; font-size:13px; }
+  body.editing #editbar { display:flex; }
+  body.editing .top { display:none; }
+
+  /* Overlays */
+  .sheet { position:fixed; inset:0; z-index:40; display:none; background:#0d0a0b; overflow-y:auto; padding:max(18px, env(safe-area-inset-top)) 24px 30px; }
+  .sheet.show { display:block; }
+  .sheet h2 { font-family:Georgia,serif; font-weight:400; font-size:26px; }
+  .sheet .sub { color:var(--muted); font-size:13px; margin:4px 0 16px; }
+  .row { display:flex; align-items:center; gap:12px; padding:11px 0; border-top:1px solid var(--line); }
+  .row b { flex:1; font-weight:600; font-size:14px; }
+  .row small { display:block; color:var(--muted); font-size:11px; font-weight:400; margin-top:2px; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg button { padding:8px 12px; font-size:12px; font-weight:600; color:var(--muted); }
+  .seg button.on { background:var(--red); color:#fff; }
+  select { background:#1b1517; color:var(--bone); border:1px solid var(--line); border-radius:9px; padding:7px 10px; font-size:13px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; column-gap:28px; }
+  .bigbtn { display:block; width:100%; margin-top:18px; padding:14px; border-radius:12px; font-weight:700; background:linear-gradient(180deg, var(--hot), var(--red)); color:#fff; }
+  .ghost { background:none; border:1px solid var(--line); color:var(--bone); }
+
+  #start { position:fixed; inset:0; z-index:45; display:none; place-items:center; overflow-y:auto; padding:18px; text-align:center; background:radial-gradient(700px 400px at 50% 45%, #2a1418, var(--bg)); }
+  #start h1 { font-family:Georgia,serif; font-weight:400; font-size:44px; letter-spacing:.08em; }
+  #start p { color:var(--muted); margin:8px 0 22px; }
+  #start .bigbtn { width:240px; margin:0 auto; }
+  .toast { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:60; background:#1c1517; border:1px solid var(--line); padding:9px 14px; border-radius:10px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+  <div id="rotate"><div><div class="phone"></div><b>Turn your phone sideways</b><p style="color:var(--muted);margin-top:6px;font-size:14px">The controller works in landscape.</p></div></div>
+
+  <video id="screen" playsinline autoplay></video>
+  <button class="mini on" id="sound"><svg viewBox="0 0 24 24" style="vertical-align:-3px;margin-right:6px"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Tap for sound</button>
+
+  <!-- Sign in -->
+  <div class="screen2" id="login">
+   <div class="panel2">
+    <svg class="brandmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L12 22" stroke="#efe6dc" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="12" cy="4.5" rx="1.3" ry="2" fill="none" stroke="#efe6dc" stroke-width="1.2"/><path d="M12 7 C 4 10, 20 13, 12 16 C 6 18, 17 20, 13 22" fill="none" stroke="#e0414f" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <h1>SPINDLE</h1>
+    <p class="lead">Sign in to play Silksong from your PC on this device.</p>
+    <div id="login-choices">
+      <button class="choice red" id="li-scan"><svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="8" y="8" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="ct">Scan the code<small>On your PC: SPINDLE → Phone play</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="choice" id="li-xbox"><svg viewBox="0 0 24 24"><path d="M7 9h10a4 4 0 0 1 3.9 4.9l-.8 3.4a2 2 0 0 1-3.4.9L14.8 16H9.2l-1.9 2.2a2 2 0 0 1-3.4-.9l-.8-3.4A4 4 0 0 1 7 9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="ct">Continue with Xbox<small>Same account as your PC</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="choice" id="li-steam"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 9.5h17" stroke="currentColor" stroke-width="1.7"/></svg><span class="ct">Continue with Steam<small>Same account as your PC</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div id="li-xbox-code" style="display:none">
+      <p class="lead">Go to <b>microsoft.com/link</b> and type this code:</p>
+      <div class="codebox" id="li-code">····-····</div>
+      <a class="choice red" id="li-open" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:#fff">Open microsoft.com/link</a>
+      <div class="spin"></div><p class="lead">Waiting for you to sign in…</p>
+      <button class="choice" id="li-back" style="text-align:center">Back</button>
+    </div>
+    <p class="err" id="li-err"></p>
+    <div class="lock"><svg viewBox="0 0 24 24" width="14" height="14"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>End-to-end encrypted · safe on any Wi-Fi</div>
+   </div>
+  </div>
+
+  <!-- Waiting for the PC to say yes -->
+  <div class="screen2" id="wait">
+   <div class="panel2">
+    <svg class="brandmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L12 22" stroke="#efe6dc" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="12" cy="4.5" rx="1.3" ry="2" fill="none" stroke="#efe6dc" stroke-width="1.2"/><path d="M12 7 C 4 10, 20 13, 12 16 C 6 18, 17 20, 13 22" fill="none" stroke="#e0414f" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <h1>Almost there</h1>
+    <p class="lead">Click <b>Allow</b> on your PC to let this device in.</p>
+    <div class="spin"></div>
+    <div class="lock"><svg viewBox="0 0 24 24" width="14" height="14"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Only devices you allow can connect</div>
+   </div>
+  </div>
+
+  <!-- Pick how to play -->
+  <div id="start">
+    <div class="panel2">
+      <svg class="brandmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L12 22" stroke="#efe6dc" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="12" cy="4.5" rx="1.3" ry="2" fill="none" stroke="#efe6dc" stroke-width="1.2"/><path d="M12 7 C 4 10, 20 13, 12 16 C 6 18, 17 20, 13 22" fill="none" stroke="#e0414f" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <h1>SPINDLE</h1>
+      <p class="lead" id="linked">Connected to your PC</p>
+      <button class="choice red" id="go-mobile"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M11 17.5h2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="ct">Play on this device<small>The game shows here, with touch controls</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="choice" id="go-pad"><svg viewBox="0 0 24 24"><path d="M7 9h10a4 4 0 0 1 3.9 4.9l-.8 3.4a2 2 0 0 1-3.4.9L14.8 16H9.2l-1.9 2.2a2 2 0 0 1-3.4-.9l-.8-3.4A4 4 0 0 1 7 9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="ct">Controller only<small>Watch the game on your PC screen</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="lock"><svg viewBox="0 0 24 24" width="14" height="14"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Encrypted connection</div>
+    </div>
+  </div>
+
+  <div class="top">
+    <span class="status" id="status"><i></i><span>Connecting…</span> <b class="live">● LIVE</b></span>
+    <button class="mini gear" id="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  </div>
+
+  <div id="editbar"><span>Drag any button to move it</span><button class="mini" id="edit-reset">Reset</button><button class="mini on" id="edit-done">Done</button></div>
+
+  <div class="pad" id="pad">
+    <div class="side left">
+      <div class="shoulders" id="lsh"></div>
+      <div class="stickzone" id="stickzone">
+        <div class="stick" id="stick"><span class="dir n"></span><span class="dir s"></span><span class="dir w"></span><span class="dir e"></span><div class="knob" id="knob"></div></div>
+      </div>
+      <div class="menu" id="lmenu"></div>
+    </div>
+    <div class="side right">
+      <div class="shoulders" id="rsh"></div>
+      <div class="combos" id="combos"></div>
+      <div class="face" id="face"></div>
+      <div class="menu" id="rmenu"></div>
+    </div>
+  </div>
+
+  <div class="sheet" id="settings">
+    <div class="sheet-head"><h2>Settings</h2><button class="done" id="close-settings2">Done</button></div>
+    <div class="grid2">
+      <div>
+        <p class="sec">Play</p>
+        <div class="row"><b>Play mode</b><div class="seg" id="mode-seg"><button data-m="mobile">On this device</button><button data-m="pad">Controller only</button></div></div>
+        <div class="row"><b>Picture<small>Smooth = 60 fps · Sharp = 1080p · Saver = less Wi-Fi</small></b><div class="seg" data-set="quality"><button data-v="smooth">Smooth</button><button data-v="sharp">Sharp</button><button data-v="saver">Saver</button></div></div>
+        <p class="sec">Feel</p>
+        <div class="row"><b>Vibration<small id="vib-note">A little buzz when you press</small></b><div class="seg" data-set="haptics"><button data-v="0">Off</button><button data-v="12">Light</button><button data-v="28">Strong</button></div></div>
+        <div class="row"><b>Button size</b><div class="seg" data-set="size"><button data-v="0.85">Small</button><button data-v="1">Medium</button><button data-v="1.18">Big</button></div></div>
+        <div class="row"><b>See-through</b><div class="seg" data-set="op"><button data-v="1">Solid</button><button data-v="0.7">Some</button><button data-v="0.45">Lots</button></div></div>
+        <div class="row"><b>Left-handed<small>Swap the stick and buttons</small></b><div class="seg" data-set="lefty"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+        <p class="sec">Layout</p>
+        <div class="row"><b>Layout<small id="device-note">Auto picks phone or tablet</small></b><div class="seg" data-set="device"><button data-v="auto">Auto</button><button data-v="phone">Phone</button><button data-v="tablet">Tablet</button></div></div>
+        <div class="row"><b>Stick sensitivity</b><div class="seg" data-set="dead"><button data-v="0.45">Low</button><button data-v="0.3">Normal</button><button data-v="0.18">High</button></div></div>
+      </div>
+      <div>
+        <p class="sec">Buttons</p>
+        <p class="sub" style="margin:4px 0 4px">Which key each button presses. Only change these if you changed them in Silksong too.</p>
+        <div id="maps"></div>
+      </div>
+    </div>
+    <p class="sec">Extras</p>
+    <div class="row"><b>Combo buttons<small>One button that presses two keys together, like Pogo (Down + Attack)</small></b></div>
+    <div id="combo-rows"></div>
+    <div class="row"><b>Move buttons<small>Drag every button exactly where you want it. Phone and tablet layouts are saved separately.</small></b><button class="mini" id="edit-start">Move buttons</button></div>
+    <div class="row"><b>Put it on your home screen<small id="install-note"></small></b></div>
+    <button class="bigbtn ghost" id="reset">Reset to Silksong defaults</button>
+    <button class="bigbtn" id="close-settings">Done</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+// ---------- Actions and their default keys (Silksong's own defaults) ----------
+const ACTIONS = {
+  jump:      { label: 'Jump',     key: 'Z' },
+  attack:    { label: 'Attack',   key: 'X' },
+  bind:      { label: 'Bind',     key: 'A' },
+  needolin:  { label: 'Needolin', key: 'D' },
+  sprint:    { label: 'Sprint',   key: 'C' },
+  tool:      { label: 'Tool',     key: 'F' },
+  harpoon:   { label: 'Harpoon',  key: 'S' },
+  quickmap:  { label: 'Quick map', key: 'Tab' },
+  inventory: { label: 'Inventory', key: 'I' },
+  map:       { label: 'Map',      key: 'M' },
+  crest:     { label: 'Crest',    key: 'Q' },
+  pause:     { label: 'Pause',    key: 'Esc' },
+  up:        { label: 'Up',       key: 'Up' },
+  down:      { label: 'Down',     key: 'Down' },
+  left:      { label: 'Left',     key: 'Left' },
+  right:     { label: 'Right',    key: 'Right' },
+};
+const KEY_LIST = ['Up','Down','Left','Right','Space','Enter','Esc','Tab','Shift','Ctrl',...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),...'1234567890'.split('')];
+const DEFAULTS = { haptics: '12', size: '1', op: '1', lefty: '0', dead: '0.3', device: 'auto', quality: 'smooth', map: {}, pos: { phone: {}, tablet: {} },
+  combos: [{ on: true, keys: ['Down', 'X'] }, { on: false, keys: ['C', 'Z'] }] };
+
+// ---------- Which device is this? ----------
+// Sizes are the screen in landscape, in browser pixels.
+const KNOWN = [
+  [1194, 834, 'iPad 11-inch'], [1210, 834, 'iPad Pro 11-inch'], [1180, 820, 'iPad Air 11-inch / iPad 10.9-inch'],
+  [1366, 1024, 'iPad 13-inch'], [1376, 1032, 'iPad Pro 13-inch'], [1133, 744, 'iPad mini'],
+  [1080, 810, 'iPad 10.2-inch'], [1112, 834, 'iPad Air 10.5-inch'], [1024, 768, 'iPad 9.7-inch'],
+  [1280, 800, 'Android tablet (10-11 inch)'], [1340, 800, 'Android tablet (11 inch)'], [1752, 1100, 'Android tablet (12-14 inch)'], [1848, 1155, 'Android tablet (14 inch)'],
+];
+function detectDevice() {
+  const w = Math.max(screen.width, screen.height), h = Math.min(screen.width, screen.height);
+  const ua = navigator.userAgent;
+  const isIpad = /iPad/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints > 1 || 'ontouchend' in document));
+  const tablet = isIpad || h >= 600;
+  const hit = KNOWN.find(([kw, kh]) => Math.abs(kw - w) <= 16 && Math.abs(kh - h) <= 16);
+  let name = hit ? hit[2] : tablet ? (isIpad ? 'iPad' : /Android/.test(ua) ? 'Android tablet' : 'Tablet') : 'Phone';
+  if (hit && isIpad && !name.startsWith('iPad')) name = 'iPad';
+  if (hit && !isIpad && name.startsWith('iPad')) name = 'Tablet';
+  // Bigger screens get slightly bigger buttons (not huge: your thumbs are the same size).
+  const scale = !tablet ? 1 : h >= 1000 ? 1.4 : h >= 800 ? 1.3 : 1.2;
+  return { tablet, name, scale };
+}
+const DEVICE = detectDevice();
+let cfg;
+try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('spindle-pad') || '{}') }; } catch { cfg = { ...DEFAULTS }; }
+cfg.pos = { phone: {}, tablet: {}, ...(cfg.pos || {}) };
+if (!Array.isArray(cfg.combos)) cfg.combos = DEFAULTS.combos;
+const save = () => { try { localStorage.setItem('spindle-pad', JSON.stringify(cfg)); } catch {} };
+const keyOf = (a) => cfg.map[a] || ACTIONS[a].key;
+const $ = (s) => document.querySelector(s);
+
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
+
+// ---------- Secure connection ----------
+// The key comes from the QR code's "#" part (phones never send that part over the network),
+// or from signing in with the same Xbox/Steam account as the PC. Every message is encrypted.
+const b64 = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = (s) => { s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - (s.length % 4)) % 4); return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+const TE = new TextEncoder(), TD = new TextDecoder();
+function sealMsg(obj) {
+  const n = nacl.randomBytes(24), box = nacl.secretbox(TE.encode(JSON.stringify(obj)), n, KEY);
+  const out = new Uint8Array(24 + box.length); out.set(n); out.set(box, 24);
+  return 'e:' + b64(out);
+}
+function openMsg(text) {
+  if (!text.startsWith('e:')) return null;
+  const raw = unb64(text.slice(2));
+  const out = nacl.secretbox.open(raw.subarray(24), raw.subarray(0, 24), KEY);
+  try { return out ? JSON.parse(TD.decode(out)) : null; } catch { return null; }
+}
+function deviceName() {
+  const ua = navigator.userAgent;
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)) return 'iPad';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
+  return 'Phone';
+}
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let DEV = store.get('spindle-dev'); if (!DEV) { DEV = b64(nacl.randomBytes(16)); store.set('spindle-dev', DEV); }
+
+let KEY = null;
+(() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('k')) store.set('spindle-key', h.get('k'));
+  if (h.get('sealed')) {
+    try {
+      const eph = unb64(sessionStorage.getItem('spindle-eph'));
+      const raw = unb64(h.get('sealed'));
+      const k = nacl.box.open(raw.subarray(24), raw.subarray(0, 24), unb64(h.get('spk')), eph);
+      if (k) store.set('spindle-key', b64(k));
+    } catch {}
+    try { sessionStorage.removeItem('spindle-eph'); } catch {}
+  }
+  if (location.hash) history.replaceState(null, '', '/'); // never leave the key in the address bar
+  const k = store.get('spindle-key');
+  if (k) { try { KEY = unb64(k); if (KEY.length !== 32) KEY = null; } catch { KEY = null; } }
+})();
+
+let ws = null, authed = false, seq = 0, earlyFails = 0, chosen = false, state = { game: false, front: false, canPress: true };
+function show(id) { for (const x of ['login', 'wait']) $('#' + x).classList.toggle('show', x === id); $('#start').style.display = id === 'start' ? 'grid' : 'none'; }
+function connect() {
+  if (!KEY) { show('login'); return; }
+  setStatus('', 'Connecting…');
+  authed = false; seq = 0;
+  try { ws = new WebSocket(`ws://${location.host}/ws`); } catch { return setTimeout(connect, 2000); }
+  let gotWelcome = false;
+  ws.onmessage = (e) => {
+    if (!authed && e.data[0] === '{') { // the only plain message: a random challenge
+      try { const h = JSON.parse(e.data); if (h.t === 'hello') ws.send(sealMsg({ t: 'auth', ch: h.n, dev: DEV, name: deviceName(), s: ++seq })); } catch {}
+      return;
+    }
+    const m = openMsg(e.data);
+    if (!m) return;
+    if (m.t === 'waiting') show('wait');
+    else if (m.t === 'denied') { KEY = null; $('#li-err').textContent = 'Your PC said no.'; show('login'); }
+    else if (m.t === 'welcome') {
+      authed = true; gotWelcome = true; earlyFails = 0;
+      if (chosen) { show(null); if (document.body.classList.contains('mobile')) watch(); } else show('start');
+    }
+    else if (m.t === 'status') { state = m; showState(); const a = m.acct || {}; $('#linked').textContent = a.xbox ? `Linked to ${a.xbox} (Xbox)` : a.steam ? `Linked to ${a.steam} (Steam)` : 'Connected to your PC'; }
+    else onVideoMsg(m);
+  };
+  ws.onclose = () => {
+    authed = false; releaseAll(); stopVideo();
+    if (!gotWelcome && ++earlyFails >= 3) { // the PC keeps hanging up: this phone's key is old
+      earlyFails = 0; KEY = null;
+      $('#li-err').textContent = 'This phone needs to sign in again.';
+      show('login'); return;
+    }
+    setStatus('', 'Lost connection, retrying…');
+    setTimeout(connect, 2000);
+  };
+}
+function showState() {
+  if (!state.canPress) return setStatus('warn', 'This PC can’t take controller presses');
+  if (!state.game) return setStatus('warn', 'Start Silksong on your PC');
+  if (!state.front) return setStatus('warn', 'Click the game window on your PC once');
+  setStatus('ok', 'Connected · ready');
+}
+function setStatus(cls, text) { const s = $('#status'); s.className = `status ${cls}`; s.children[1].textContent = text; }
+const send = (obj) => { if (authed && ws && ws.readyState === 1) ws.send(sealMsg({ ...obj, s: ++seq })); };
+
+// ---------- Mobile mode: game picture from the PC ----------
+let pc = null;
+const video = $('#screen');
+function watch() { stopVideo(); send({ t: 'watch', q: cfg.quality || 'smooth' }); setStatus('', 'Starting the picture…'); }
+function stopVideo() { if (pc) { try { pc.close(); } catch {} pc = null; } video.srcObject = null; document.body.classList.remove('streaming'); }
+async function onVideoMsg(m) {
+  if (m.t === 'offer') {
+    stopVideo();
+    pc = new RTCPeerConnection({ iceServers: [] });
+    pc.ontrack = (e) => {
+      video.srcObject = e.streams[0];
+      for (const r of pc.getReceivers()) { try { r.playoutDelayHint = 0; } catch {} try { r.jitterBufferTarget = 0; } catch {} }
+      video.muted = false;
+      video.play().then(() => { $('#sound').style.display = 'none'; }).catch(() => { video.muted = true; video.play().catch(() => {}); $('#sound').style.display = 'block'; });
+      document.body.classList.add('streaming');
+      showState();
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) send({ t: 'ice', c: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => { if (pc && pc.connectionState === 'failed') { toast('Picture lost. Trying again…'); setTimeout(watch, 1500); } };
+    await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    send({ t: 'answer', sdp: pc.localDescription.sdp });
+  } else if (m.t === 'ice' && pc && m.c) {
+    try { await pc.addIceCandidate(m.c); } catch {}
+  } else if (m.t === 'stream-error') toast(m.error);
+}
+$('#sound').addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); $('#sound').style.display = 'none'; });
+
+// ---------- Sign in ----------
+$('#li-scan').addEventListener('click', () => { $('#li-err').textContent = 'Open your phone’s camera and point it at the code in SPINDLE on your PC.'; });
+$('#li-steam').addEventListener('click', () => {
+  const eph = nacl.box.keyPair();
+  try { sessionStorage.setItem('spindle-eph', b64(eph.secretKey)); } catch {}
+  location.href = `/auth/steam?pk=${b64(eph.publicKey)}&dev=${encodeURIComponent(DEV)}&name=${encodeURIComponent(deviceName())}`;
+});
+let xboxPoll = null;
+$('#li-xbox').addEventListener('click', async () => {
+  $('#li-err').textContent = '';
+  const eph = nacl.box.keyPair();
+  let r;
+  try { r = await (await fetch('/auth/xbox/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pk: b64(eph.publicKey), dev: DEV, name: deviceName() }) })).json(); }
+  catch { $('#li-err').textContent = 'Couldn’t reach your PC.'; return; }
+  if (r.error) { $('#li-err').textContent = r.error; return; }
+  $('#li-code').textContent = r.userCode;
+  $('#li-open').href = r.url;
+  $('#login-choices').style.display = 'none'; $('#li-xbox-code').style.display = 'block';
+  clearInterval(xboxPoll);
+  xboxPoll = setInterval(async () => {
+    let p; try { p = await (await fetch(`/auth/xbox/poll?id=${r.id}`)).json(); } catch { return; }
+    if (p.pending) return;
+    clearInterval(xboxPoll);
+    $('#login-choices').style.display = ''; $('#li-xbox-code').style.display = 'none';
+    if (p.error) { $('#li-err').textContent = p.error; return; }
+    const raw = unb64(p.sealed);
+    const k = nacl.box.open(raw.subarray(24), raw.subarray(0, 24), unb64(p.spk), eph.secretKey);
+    if (!k) { $('#li-err').textContent = 'Something went wrong. Try again.'; return; }
+    KEY = k; store.set('spindle-key', b64(k)); $('#li-err').textContent = '';
+    connect();
+  }, 3000);
+});
+$('#li-back').addEventListener('click', () => { clearInterval(xboxPoll); $('#login-choices').style.display = ''; $('#li-xbox-code').style.display = 'none'; });
+
+// ---------- Pressing ----------
+const down = new Map(); // key -> count (two buttons can share a key)
+function keyDown(k) { const n = (down.get(k) || 0) + 1; down.set(k, n); if (n === 1) send({ t: 'k', k, d: 1 }); }
+function keyUp(k) { const n = (down.get(k) || 0) - 1; if (n <= 0) { down.delete(k); send({ t: 'k', k, d: 0 }); } else down.set(k, n); }
+function releaseAll() { for (const k of down.keys()) send({ t: 'k', k, d: 0 }); down.clear(); }
+function buzz() { const ms = Number(cfg.haptics); if (ms && navigator.vibrate) navigator.vibrate(ms); }
+
+// ---------- Move-buttons mode ----------
+let editing = false;
+const layoutKey = () => (document.body.classList.contains('tablet') ? 'tablet' : 'phone');
+function applyPos(el) {
+  const p = cfg.pos[layoutKey()][el.dataset.move];
+  el.style.translate = p ? `${p[0] * innerWidth}px ${p[1] * innerHeight}px` : '';
+}
+function makeDraggable(el, key) {
+  el.dataset.move = key;
+  applyPos(el);
+  let start = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (!editing) return;
+    e.preventDefault(); e.stopImmediatePropagation(); el.setPointerCapture(e.pointerId);
+    const p = cfg.pos[layoutKey()][key] || [0, 0];
+    start = { x: e.clientX, y: e.clientY, px: p[0], py: p[1] };
+  }, true);
+  el.addEventListener('pointermove', (e) => {
+    if (!editing || !start) return;
+    cfg.pos[layoutKey()][key] = [start.px + (e.clientX - start.x) / innerWidth, start.py + (e.clientY - start.y) / innerHeight];
+    applyPos(el);
+  });
+  const end = () => { if (start) { start = null; save(); } };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
+
+function pressKeys(keys, down) { if (down) keys.forEach(keyDown); else [...keys].reverse().forEach(keyUp); }
+
+function makeButton(action, cls, small, combo) {
+  const b = document.createElement('button');
+  b.className = cls;
+  const keys = combo ? combo.keys : [keyOf(action)];
+  b.innerHTML = combo ? comboLabel(combo) : `${ACTIONS[action].label}${small ? `<small>${keyOf(action)}</small>` : ''}`;
+  makeDraggable(b, combo ? `combo${combo.i}` : action);
+  const pointers = new Set();
+  b.addEventListener('pointerdown', (e) => {
+    if (editing) return;
+    e.preventDefault(); b.setPointerCapture(e.pointerId);
+    if (!pointers.size) { pressKeys(keys, true); b.classList.add('on'); buzz(); }
+    pointers.add(e.pointerId);
+    if (state.game && !state.front) toast('Click the Silksong window on your PC first');
+  });
+  const up = (e) => { if (!pointers.delete(e.pointerId)) return; if (!pointers.size) { pressKeys(keys, false); b.classList.remove('on'); } };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  return b;
+}
+
+const LABEL_OF_KEY = () => { const m = {}; for (const [a, x] of Object.entries(ACTIONS)) m[keyOf(a)] = m[keyOf(a)] || x.label; return m; };
+function comboLabel(c) {
+  const L = LABEL_OF_KEY();
+  const names = c.keys.map((k) => L[k] || k);
+  if (names.join('+') === 'Down+Attack') return 'Pogo';
+  if (names.join('+') === 'Sprint+Jump') return 'Dash jump';
+  return names.join(' + ');
+}
+function build() {
+  releaseAll();
+  const tablet = cfg.device === 'tablet' || (cfg.device === 'auto' && DEVICE.tablet);
+  document.body.classList.toggle('tablet', tablet);
+  document.body.classList.toggle('phone', !tablet);
+  document.documentElement.style.setProperty('--size', Number(cfg.size) * (tablet ? DEVICE.scale : 1));
+  document.documentElement.style.setProperty('--op', cfg.op);
+  document.body.classList.toggle('lefty', cfg.lefty === '1');
+  const face = $('#face'); face.innerHTML = '';
+  face.append(makeButton('needolin', 'btn n', true), makeButton('attack', 'btn w', true), makeButton('bind', 'btn e', true), makeButton('jump', 'btn s', true));
+  $('#lsh').replaceChildren(makeButton('harpoon', 'sh'), makeButton('quickmap', 'sh'));
+  $('#rsh').replaceChildren(makeButton('sprint', 'sh'), makeButton('tool', 'sh'));
+  $('#lmenu').replaceChildren(makeButton('map', 'mini'), makeButton('crest', 'mini'));
+  $('#rmenu').replaceChildren(makeButton('inventory', 'mini'), makeButton('pause', 'mini'));
+  $('#combos').replaceChildren(...cfg.combos.map((c, i) => ({ ...c, i })).filter((c) => c.on).map((c) => makeButton(null, 'combo', false, c)));
+}
+
+// ---------- Stick (moves anywhere you put your thumb) ----------
+const zone = $('#stickzone'), stick = $('#stick'), knob = $('#knob');
+let stickId = null, origin = null, dirs = new Set();
+const DIRKEY = { n: 'up', s: 'down', w: 'left', e: 'right' };
+function setDirs(next) {
+  for (const d of dirs) if (!next.has(d)) { keyUp(keyOf(DIRKEY[d])); stick.querySelector(`.dir.${d}`).classList.remove('lit'); }
+  for (const d of next) if (!dirs.has(d)) { keyDown(keyOf(DIRKEY[d])); stick.querySelector(`.dir.${d}`).classList.add('lit'); buzz(); }
+  dirs = next;
+}
+zone.addEventListener('pointerdown', (e) => {
+  if (stickId !== null || editing) return;
+  e.preventDefault(); zone.setPointerCapture(e.pointerId); stickId = e.pointerId;
+  const z = zone.getBoundingClientRect(), r = stick.offsetWidth / 2;
+  stick.style.left = `${e.clientX - z.left - r}px`; stick.style.top = `${e.clientY - z.top - r}px`; stick.style.bottom = 'auto';
+  origin = { x: e.clientX, y: e.clientY };
+});
+zone.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== stickId) return;
+  const r = stick.offsetWidth / 2;
+  let dx = e.clientX - origin.x, dy = e.clientY - origin.y;
+  const dist = Math.hypot(dx, dy), max = r * 0.62;
+  if (dist > max) { dx = (dx / dist) * max; dy = (dy / dist) * max; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  const dead = Number(cfg.dead) * max, next = new Set();
+  if (dist > dead) {
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI; // 8 directions
+    if (ang > -157.5 && ang < -22.5) next.add('n');
+    if (ang > 22.5 && ang < 157.5) next.add('s');
+    if (ang > 112.5 || ang < -112.5) next.add('w');
+    if (ang > -67.5 && ang < 67.5) next.add('e');
+  }
+  setDirs(next);
+});
+const stickEnd = (e) => {
+  if (e.pointerId !== stickId) return;
+  stickId = null; knob.style.transform = ''; setDirs(new Set());
+  stick.style.left = ''; stick.style.top = ''; stick.style.bottom = '';
+};
+zone.addEventListener('pointerup', stickEnd); zone.addEventListener('pointercancel', stickEnd);
+
+// ---------- Settings ----------
+function drawSettings() {
+  document.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === String(cfg[seg.dataset.set]))));
+  $('#maps').innerHTML = Object.entries(ACTIONS).map(([a, x]) => `<div class="row"><b>${x.label}</b><select data-a="${a}">${KEY_LIST.map((k) => `<option ${k === keyOf(a) ? 'selected' : ''}>${k}</option>`).join('')}</select></div>`).join('');
+  $('#device-note').textContent = `Detected: ${DEVICE.name}`;
+  $('#mode-seg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.m === 'mobile') === document.body.classList.contains('mobile')));
+  $('#combo-rows').innerHTML = cfg.combos.map((c, i) => `<div class="row"><b>Combo ${i + 1}<small>${comboLabel(c)}</small></b>
+    <select data-combo="${i}" data-k="0">${KEY_LIST.map((k) => `<option ${k === c.keys[0] ? 'selected' : ''}>${k}</option>`).join('')}</select> +
+    <select data-combo="${i}" data-k="1">${KEY_LIST.map((k) => `<option ${k === c.keys[1] ? 'selected' : ''}>${k}</option>`).join('')}</select>
+    <div class="seg" data-combo-on="${i}"><button data-v="0" class="${c.on ? '' : 'on'}">Off</button><button data-v="1" class="${c.on ? 'on' : ''}">On</button></div></div>`).join('');
+  const ios = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
+  $('#install-note').textContent = ios ? 'Tap the Share button, then “Add to Home Screen”. It opens full screen like an app.' : 'Open your browser menu (⋮), then “Add to Home screen” or “Install app”.';
+  if (!navigator.vibrate) $('#vib-note').textContent = 'This phone’s browser can’t vibrate (iPhones can’t from web pages)';
+}
+document.querySelectorAll('.seg').forEach((seg) => seg.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  cfg[seg.dataset.set] = b.dataset.v; save(); drawSettings(); build();
+  if (seg.dataset.set === 'haptics') buzz();
+  if (seg.dataset.set === 'quality' && document.body.classList.contains('mobile')) watch();
+}));
+$('#combo-rows').addEventListener('change', (e) => { const i = e.target.dataset.combo; if (i === undefined) return; cfg.combos[i].keys[e.target.dataset.k] = e.target.value; save(); drawSettings(); build(); });
+$('#combo-rows').addEventListener('click', (e) => { const seg = e.target.closest('[data-combo-on]'); const b = e.target.closest('button'); if (!seg || !b) return; cfg.combos[seg.dataset.comboOn].on = b.dataset.v === '1'; save(); drawSettings(); build(); });
+$('#edit-start').addEventListener('click', () => { $('#settings').classList.remove('show'); releaseAll(); editing = true; document.body.classList.add('editing'); });
+$('#edit-done').addEventListener('click', () => { editing = false; document.body.classList.remove('editing'); save(); toast('Layout saved'); });
+$('#edit-reset').addEventListener('click', () => { cfg.pos[layoutKey()] = {}; save(); document.querySelectorAll('[data-move]').forEach(applyPos); });
+window.addEventListener('resize', () => document.querySelectorAll('[data-move]').forEach(applyPos));
+$('#maps').addEventListener('change', (e) => { const a = e.target.dataset.a; if (e.target.value === ACTIONS[a].key) delete cfg.map[a]; else cfg.map[a] = e.target.value; save(); build(); });
+$('#open-settings').addEventListener('click', () => { releaseAll(); drawSettings(); $('#settings').classList.add('show'); });
+$('#close-settings').addEventListener('click', () => $('#settings').classList.remove('show'));
+$('#close-settings2').addEventListener('click', () => $('#settings').classList.remove('show'));
+$('#reset').addEventListener('click', () => { cfg = JSON.parse(JSON.stringify(DEFAULTS)); save(); drawSettings(); build(); toast('Back to defaults'); });
+
+// ---------- Start ----------
+async function begin(mobile) {
+  chosen = true;
+  show(null);
+  document.body.classList.add('playing');
+  document.body.classList.toggle('mobile', mobile);
+  buzz();
+  const el = document.documentElement;
+  try { if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } catch {}
+  try { await screen.orientation.lock('landscape'); } catch {}
+  if (mobile) watch(); else { send({ t: 'unwatch' }); stopVideo(); }
+}
+$('#go-mobile').addEventListener('click', () => begin(true));
+$('#go-pad').addEventListener('click', () => begin(false));
+$('#mode-seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('#settings').classList.remove('show'); begin(b.dataset.m === 'mobile'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+build();
+connect();
+setInterval(() => send({ t: 'ping' }), 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; script-src 'self'" />
+  <title>SPINDLE</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="threads"></canvas>
+  <div class="vignette"></div>
+
+  <header class="titlebar">
+    <div class="tb-brand">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2 L12 22" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        <ellipse cx="12" cy="4.5" rx="1.3" ry="2" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <path d="M12 7 C 4 10, 20 13, 12 16 C 6 18, 17 20, 13 22" fill="none" stroke="var(--red)" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span>SPINDLE</span>
+      <span class="tb-run" id="tb-run"></span>
+    </div>
+    <div class="tb-buttons">
+      <button data-win="min" title="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button data-win="max" title="Maximise"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
+      <button data-win="close" class="close" title="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+    </div>
+  </header>
+
+  <!-- ===== SIGNED-OUT SCREEN ===== -->
+  <main id="screen-signin" class="screen">
+    <section class="hero">
+      <p class="eyebrow">Mod launcher · Hollow Knight: Silksong</p>
+      <h1 class="wordmark">SPINDLE</h1>
+      <p class="tagline">Your saves, your mods, one place.<br/>Checked before they ever touch your game.</p>
+      <ul class="features">
+        <li><span class="dot"></span>Play modded or normal in one click</li>
+        <li><span class="dot"></span>Saves backed up before every modded run</li>
+        <li><span class="dot"></span>Every mod scanned for viruses first</li>
+      </ul>
+    </section>
+
+    <section class="panel-col">
+      <div class="card signin-card">
+        <h2>Pick up the thread</h2>
+        <p class="sub">Sign in so SPINDLE can match your account to your game and saves.</p>
+        <button class="btn btn-red" data-signin="xbox">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M7 9h10a4 4 0 0 1 3.9 4.9l-.8 3.4a2 2 0 0 1-3.4.9L14.8 16H9.2l-1.9 2.2a2 2 0 0 1-3.4-.9l-.8-3.4A4 4 0 0 1 7 9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 11.5v3M6.5 13h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="15.5" cy="12" r="1" fill="currentColor"/><circle cx="17" cy="14" r="1" fill="currentColor"/></svg>
+          <span class="btn-text">Sign in with Xbox</span><span class="pill">Game Pass</span>
+        </button>
+        <button class="btn btn-soft" data-signin="steam">
+          <svg viewBox="0 0 24 24" class="ico"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9.5h17M8 14h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span class="btn-text">Sign in with Steam</span>
+        </button>
+        <div class="or"><span>or</span></div>
+        <button class="btn btn-ghost" id="continue-offline">
+          <span class="btn-text">Continue without signing in</span>
+          <svg viewBox="0 0 24 24" class="ico arrow"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <p class="safe">
+          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          SPINDLE never sees your password. You sign in on Microsoft's or Steam's own page.
+        </p>
+      </div>
+      <div class="card check-card">
+        <div class="check-head"><h3>Quick check</h3><button class="link" id="recheck">Check again</button></div>
+        <ul class="checks" id="checks"></ul>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>Made by <b>Seb</b></span><span class="sep">·</span>
+      <span>Unofficial fan tool, not made by Team Cherry</span>
+      <span class="ver">v2.8.1</span>
+    </footer>
+  </main>
+
+  <!-- ===== APP ===== -->
+  <main id="screen-app" class="screen">
+    <nav class="side">
+      <button class="profile-switch" id="profile-switch">
+        <span class="pdot" id="pdot"></span>
+        <span class="pinfo"><small>Modpack</small><b id="pname">Default</b></span>
+        <svg viewBox="0 0 24 24" class="chev"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="profile-menu" id="profile-menu"></div>
+
+      <div class="nav-group">
+        <a class="nav" data-page="play"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>Play</a>
+        <a class="nav" data-page="packs"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16.5 13.5v6M13.5 16.5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Modpacks<span class="count" id="nav-packs"></span></a>
+        <a class="nav" data-page="mods"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z M4 12l8 4 8-4 M4 16l8 4 8-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Mods<span class="count" id="nav-mods"></span></a>
+        <a class="nav" data-page="browse"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 16l4 4M11 8v6M8 11h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Get mods</a>
+        <a class="nav" data-page="saves"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z M8 4v5h7V4 M8 20v-6h8v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Saves</a>
+        <a class="nav" data-page="phone"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 17.5h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Phone play<span class="count good" id="nav-phone"></span></a>
+      </div>
+      <button class="nav-label more" id="more-toggle">More <svg viewBox="0 0 24 24" class="chev-s"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="count warn" id="nav-safety"></span></button>
+      <div class="nav-group more-group" id="more-group">
+        <a class="nav" data-page="safety"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Safety</a>
+        <a class="nav" data-page="configs"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Mod settings</a>
+        <a class="nav" data-page="logs"><svg viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6z M9 12h7M9 16h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>Logs<span class="count bad" id="nav-logs"></span></a>
+        <a class="nav" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Settings</a>
+      </div>
+
+      <div class="side-bottom">
+        <button class="account" id="account-chip"></button>
+      </div>
+    </nav>
+    <section class="page" id="page"></section>
+  </main>
+
+  <div class="dropzone" id="dropzone"><div><b>Drop mods to add them</b><small>.zip or .dll · every file gets a virus check first</small></div></div>
+  <div class="busy" id="busy"><span class="spinner"></span><span id="busy-text">Working…</span></div>
+  <div class="toast" id="toast"></div>
+  <div class="modal" id="modal"><div class="modal-card" id="modal-card"></div></div>
+  <aside class="drawer" id="drawer"></aside>
+
+  <script src="threads.js"></script>
+  <script src="tagger.js"></script>
+  <script src="mock.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
